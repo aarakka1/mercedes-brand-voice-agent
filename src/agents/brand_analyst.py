@@ -1,8 +1,12 @@
+import time
+
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_groq import ChatGroq
+from opentelemetry.trace import StatusCode
 
 from src.config import GROQ_API_KEY, GROQ_MODEL
 from src.graph.state import AgentState
+from src.telemetry.setup import get_meter, get_tracer
 from src.tools.faiss_store import build_faiss_store
 
 _PROMPT = ChatPromptTemplate.from_template(
@@ -18,55 +22,61 @@ Analyze the Mercedes-Benz marketing materials below and produce a detailed, acti
 Structure your Brand Voice Guide using exactly these sections:
 
 ### 1. Tone
-The emotional register of the brand's communication (e.g., confident, sophisticated, measured).
-
 ### 2. Voice Personality
-The brand's character traits as if it were a person.
-
 ### 3. Language Style
-- Sentence structure preferences
-- Formality level
-- Grammar and punctuation conventions
-
 ### 4. Power Vocabulary
-A curated list of high-frequency brand words and phrases that embody Mercedes-Benz.
-
 ### 5. Brand Themes & Pillars
-Core ideas that must permeate every piece of copy.
-
 ### 6. Headline Patterns
-How Mercedes structures headlines — with examples.
-
 ### 7. Do's
-Writing behaviors to emulate.
-
 ### 8. Don'ts
-Patterns that break brand voice.
-
 ### 9. CTA Philosophy
-How Mercedes-Benz invites action without pressure.
 
 Be specific and reference the source material where possible."""
 )
 
 
 def brand_analyst_node(state: AgentState) -> dict:
-    llm = ChatGroq(model=GROQ_MODEL, api_key=GROQ_API_KEY, temperature=0.1)
+    tracer = get_tracer()
+    meter = get_meter()
 
-    docs = state.get("research_docs", [])
+    duration_histogram = meter.create_histogram(
+        "brand_analyst.duration_ms",
+        description="Brand Analyst agent execution time in milliseconds",
+    )
 
-    # Build FAISS index from all research docs
-    if docs:
-        build_faiss_store(docs)
+    with tracer.start_as_current_span("agent.brand_analyst") as span:
+        start = time.time()
 
-    # Truncate to fit context window (~12k chars of source material is plenty)
-    combined = "\n\n---\n\n".join(docs)
-    if len(combined) > 14000:
-        combined = combined[:14000] + "\n\n[...content truncated...]"
+        try:
+            llm = ChatGroq(model=GROQ_MODEL, api_key=GROQ_API_KEY, temperature=0.1)
+            docs = state.get("research_docs", [])
 
-    response = ((_PROMPT) | llm).invoke({"content": combined})
+            span.set_attribute("brand_analyst.input_docs", len(docs))
+
+            # Build FAISS index
+            if docs:
+                build_faiss_store(docs)
+
+            combined = "\n\n---\n\n".join(docs)
+            if len(combined) > 14000:
+                combined = combined[:14000] + "\n\n[...truncated...]"
+
+            span.set_attribute("brand_analyst.content_chars", len(combined))
+
+            response = (_PROMPT | llm).invoke({"content": combined})
+            brand_rules = response.content
+
+            span.set_attribute("brand_analyst.output_chars", len(brand_rules))
+            span.set_status(StatusCode.OK)
+
+            elapsed_ms = (time.time() - start) * 1000
+            duration_histogram.record(elapsed_ms)
+
+        except Exception as e:
+            span.set_status(StatusCode.ERROR, str(e))
+            raise
 
     return {
-        "brand_rules": response.content,
+        "brand_rules": brand_rules,
         "status": "Brand voice analysis complete",
     }

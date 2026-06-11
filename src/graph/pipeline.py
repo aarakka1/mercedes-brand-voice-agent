@@ -4,6 +4,10 @@ from src.agents.brand_analyst import brand_analyst_node
 from src.agents.copywriter import copywriter_node
 from src.agents.researcher import researcher_node
 from src.graph.state import AgentState
+from src.telemetry.setup import init_telemetry
+
+# Initialise OpenTelemetry once at import time
+init_telemetry()
 
 
 def build_pipeline():

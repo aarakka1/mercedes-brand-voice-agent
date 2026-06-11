@@ -70,15 +70,20 @@ st.markdown(
 st.markdown(
     """
     <div class="brand-header">
+        <svg width="72" height="72" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
+             style="margin-bottom: 0.75rem;">
+            <circle cx="50" cy="50" r="47" fill="none" stroke="#c8a96e" stroke-width="2.5"/>
+            <circle cx="50" cy="50" r="42" fill="none" stroke="#c8a96e" stroke-width="0.5" opacity="0.4"/>
+            <polygon points="50,12 64,43 87,69 50,57 13,69 36,43"
+                     fill="#c8a96e" opacity="0.92"/>
+        </svg>
         <h1>MERCEDES-BENZ</h1>
         <p>Brand Voice Agent</p>
-        <hr class="gold-rule">
+        <div class="gold-rule"></div>
     </div>
     """,
     unsafe_allow_html=True,
 )
-
-st.divider()
 
 # ── Layout ────────────────────────────────────────────────────────────────────
 left, right = st.columns([1, 1], gap="large")
